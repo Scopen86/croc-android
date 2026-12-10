@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Receive output dir: <external-files>/<package>/Crocs -->
+    <external-files-path name="crocs" path="Crocs/" />
+    <cache-path name="send_inbox" path="send-inbox/" />
+</paths>

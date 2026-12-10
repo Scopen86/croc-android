@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Simple croc-inspired glyph: green rounded square (background colour in
+     the adaptive icon) with a white send arrow. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M28,38 L76,38 L64,50 L76,50 L54,74 L62,58 L28,58 Z" />
+    <path
+        android:strokeColor="#2E7D32"
+        android:strokeWidth="5"
+        android:fillColor="#00000000"
+        android:pathData="M22,78 L86,78" />
+</vector>
