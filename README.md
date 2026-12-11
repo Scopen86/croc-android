@@ -9,7 +9,11 @@ Native Android client for [**croc**](https://github.com/schollz/croc) — send a
 
 On the same Wi-Fi, transfers go **directly between devices** with no internet traffic; on different networks they fall back to the public croc relay.
 
-![Croc Android sending a file](docs/mobile-send.png)
+<p align="center">
+  <img src="docs/mobile-send.png" alt="Croc Android sending a file" width="260" />
+  <img src="docs/mobile-send-dark.png" alt="Croc Android dark mode" width="260" />
+  <img src="docs/mobile-receive.png" alt="Croc Android receiving a file" width="260" />
+</p>
 
 ## Features
 
@@ -18,6 +22,7 @@ On the same Wi-Fi, transfers go **directly between devices** with no internet tr
 - **LAN-direct + relay fallback** — sender-hosted local relay with peer discovery on the same network, public relay pool (probed & bound to the code, like the CLI) otherwise; optional “Force relay” toggle
 - **Selectable compression** — Off / Fast (HuffmanOnly, croc's historical default) / Balanced (flate level 1) / Best (level 9) on the send screen; the level is sender-chosen only, since flate streams decode identically on any peer (verified against a pre-feature desktop binary)
 - **Encrypted by default** — PAKE end-to-end encryption, resumable transfers, optional two-word SAS verification (`Confirm`) on both peers
+- **Material 3 UI** — bottom Send/Receive navigation, light & dark themes, code-display hero with copy & share-link actions, and live progress card
 - **Background-safe** — foreground service with multicast/Wi-Fi/wake locks, progress + cancel notification; screen stays awake while the app is in front
 - **Interoperable** — verified against desktop croc in both directions (LAN-direct and relay-only), byte-for-byte identical files
 
@@ -33,7 +38,7 @@ On the same Wi-Fi, transfers go **directly between devices** with no internet tr
 
 **Phone → computer**
 
-1. In the app: *Send files → Pick files → Send*. Share the generated code (e.g. `giant-rules-centered`).
+1. In the app: *Send → Pick files → Send*. Share the generated code (e.g. `giant-rules-centered`) or tap **Share link**.
 2. On the computer, this version of croc receives with the code as its argument (global flags go first):
 
    ```bash
@@ -42,7 +47,7 @@ On the same Wi-Fi, transfers go **directly between devices** with no internet tr
 
 **Computer → phone**
 
-1. On the computer: `croc send file.txt`, then either tap its `getcroc.com/?code=…` link on the phone or paste the code in the app's *Receive files* tab and tap **Receive**.
+1. On the computer: `croc send file.txt`, then either tap its `getcroc.com/?code=…` link on the phone or paste the code in the app's *Receive* tab and tap **Receive**.
 2. Accept the file prompt in the app. Received files are saved to `Android/data/com.scopen86.crocandroid/files/Crocs/` — tap a file in the app to share/save it anywhere.
 
 Options in the app: *Ask before sending*, *Force relay (disable LAN direct)*, *Overwrite/resume on receive*, and *SAS word verification*.
