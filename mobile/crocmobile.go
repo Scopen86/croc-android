@@ -15,6 +15,7 @@
 package crocmobile
 
 import (
+	"compress/flate"
 	"context"
 	"encoding/json"
 	"errors"
@@ -70,8 +71,14 @@ type Config struct {
 	Overwrite    bool `json:"overwrite,omitempty"`
 	Rename       bool `json:"rename,omitempty"`
 	NoCompress   bool `json:"noCompress,omitempty"`
-	ZipFolder    bool `json:"zipFolder,omitempty"`
-	Debug        bool `json:"debug,omitempty"`
+	// Compression selects the send-side flate level: "off" (no compression),
+	// "fast" (HuffmanOnly, croc's historical default), "balanced" (flate
+	// BestSpeed) or "best" (flate BestCompression). Empty means "fast".
+	// Receivers ignore it: flate streams decode at any level, and the
+	// per-file IsCompressed flag already negotiates compressed vs raw.
+	Compression string `json:"compression,omitempty"`
+	ZipFolder   bool   `json:"zipFolder,omitempty"`
+	Debug       bool   `json:"debug,omitempty"`
 }
 
 type fileEvent struct {
@@ -343,6 +350,18 @@ func promptKindName(kind croc.QuestionKind) string {
 	}
 }
 
+// compressLevelFor maps the UI's compression names to flate levels.
+func compressLevelFor(compression string) int {
+	switch strings.ToLower(strings.TrimSpace(compression)) {
+	case "balanced":
+		return flate.BestSpeed
+	case "best":
+		return flate.BestCompression
+	default: // "fast", "off" (unused: NoCompress wins) and unset
+		return flate.HuffmanOnly
+	}
+}
+
 func (s *session) baseOptions(sender bool) croc.Options {
 	relay, relay6 := models.DEFAULT_RELAY, models.DEFAULT_RELAY6
 	if s.cfg.Relay != "" {
@@ -366,7 +385,8 @@ func (s *session) baseOptions(sender bool) croc.Options {
 		Prompt:           s.prompt,
 		Overwrite:        s.cfg.Overwrite,
 		Rename:           s.cfg.Rename,
-		NoCompress:       s.cfg.NoCompress,
+		NoCompress:       s.cfg.NoCompress || s.cfg.Compression == "off",
+		CompressLevel:    compressLevelFor(s.cfg.Compression),
 		ZipFolder:        s.cfg.ZipFolder,
 		PAKE:             pakekey.ModeAuto,
 		Curve:            pakekey.DefaultCurve,

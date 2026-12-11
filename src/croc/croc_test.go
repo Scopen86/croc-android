@@ -164,7 +164,7 @@ func TestLargeFileCompressionUsesTheBody(t *testing.T) {
 		if err := os.WriteFile(path, data, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		got, _ := shouldCompressFile(path, make([]byte, compressionSampleSize), nil)
+		got, _ := shouldCompressFile(path, make([]byte, compressionSampleSize), 0, nil)
 		if got != want {
 			t.Fatalf("compress = %t, want %t", got, want)
 		}

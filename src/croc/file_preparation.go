@@ -60,6 +60,7 @@ func (c *Client) prepareFile(index int, algorithm string, scratch *filePreparati
 		c.FilesToTransfer[index].IsCompressed, scratch.compressionOutput = shouldCompressFile(
 			fullPath,
 			scratch.compressionSample,
+			c.Options.CompressLevel,
 			scratch.compressionOutput,
 		)
 	}

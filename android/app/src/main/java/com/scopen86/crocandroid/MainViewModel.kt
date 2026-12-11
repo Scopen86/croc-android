@@ -53,6 +53,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var overwriteOnReceive by mutableStateOf(false)
     var disableLocal by mutableStateOf(false)
 
+    /** Send-side compression: "off" | "fast" | "balanced" | "best". */
+    var compression by mutableStateOf("fast")
+
     /** App-specific external dir (no permissions needed): …/files/Crocs. */
     fun outDir(): File {
         val base = getApplication<Application>().getExternalFilesDir(null)

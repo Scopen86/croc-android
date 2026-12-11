@@ -20,14 +20,46 @@ type resettableReadCloser interface {
 	flate.Resetter
 }
 
-var huffmanWriterPool = sync.Pool{
-	New: func() any {
-		writer, err := flate.NewWriter(io.Discard, flate.HuffmanOnly)
-		if err != nil {
-			panic(err)
-		}
-		return writer
-	},
+// Flate levels, re-exported so callers do not need to import compress/flate
+// just to name a level.
+const (
+	LevelHuffmanOnly        = flate.HuffmanOnly
+	LevelNoCompression      = flate.NoCompression
+	LevelBestSpeed          = flate.BestSpeed
+	LevelBestCompression    = flate.BestCompression
+	LevelDefaultCompression = flate.DefaultCompression
+)
+
+// NormalizeLevel maps the unset value (0) and out-of-range levels to
+// HuffmanOnly, croc's historical default. The flate NoCompression level (0)
+// therefore cannot be selected through a level option; callers that want no
+// compression should skip compression entirely instead.
+func NormalizeLevel(level int) int {
+	if level == 0 || level < flate.HuffmanOnly || level > flate.BestCompression {
+		return flate.HuffmanOnly
+	}
+	return level
+}
+
+var levelWriterPools = func() []*sync.Pool {
+	pools := make([]*sync.Pool, 0, 12)
+	for level := flate.HuffmanOnly; level <= flate.BestCompression; level++ {
+		level := level
+		pools = append(pools, &sync.Pool{
+			New: func() any {
+				writer, err := flate.NewWriter(io.Discard, level)
+				if err != nil {
+					panic(err)
+				}
+				return writer
+			},
+		})
+	}
+	return pools
+}()
+
+func levelWriterPool(level int) *sync.Pool {
+	return levelWriterPools[NormalizeLevel(level)-flate.HuffmanOnly]
 }
 
 var readerPool = sync.Pool{
@@ -49,12 +81,22 @@ func Compress(src []byte) []byte {
 }
 
 // CompressTo compresses src while reusing dst's backing array when possible.
+// It uses the historical croc default level (HuffmanOnly).
 func CompressTo(dst, src []byte) []byte {
+	return CompressToLevel(dst, src, flate.HuffmanOnly)
+}
+
+// CompressToLevel compresses src at the given flate level (see
+// NormalizeLevel for unset/invalid values) while reusing dst's backing
+// array when possible. The output is a standard flate stream: any receiver
+// can decompress it regardless of the level chosen by the sender.
+func CompressToLevel(dst, src []byte, level int) []byte {
+	pool := levelWriterPool(level)
 	compressedData := bytes.NewBuffer(dst[:0])
 	if cap(dst) < len(src) {
 		compressedData.Grow(len(src) - cap(dst))
 	}
-	compressor := huffmanWriterPool.Get().(*flate.Writer)
+	compressor := pool.Get().(*flate.Writer)
 	compressor.Reset(compressedData)
 	if _, err := compressor.Write(src); err != nil {
 		log.Debugf("error writing data: %v", err)
@@ -63,7 +105,7 @@ func CompressTo(dst, src []byte) []byte {
 		log.Debugf("error closing compressor: %v", err)
 	}
 	compressor.Reset(io.Discard)
-	huffmanWriterPool.Put(compressor)
+	pool.Put(compressor)
 	return compressedData.Bytes()
 }
 

@@ -209,6 +209,7 @@ private fun CrocApp(viewModel: MainViewModel) {
                             selectedFiles.map { it.path }.toTypedArray(),
                             ask = viewModel.askBeforeSend,
                             disableLocal = viewModel.disableLocal,
+                            compression = viewModel.compression,
                         )
                     )
                 },
@@ -316,6 +317,10 @@ private fun SendTab(
             "Force relay (disable LAN direct)",
             checked = viewModel.disableLocal,
             onCheckedChange = { viewModel.disableLocal = it },
+        )
+        CompressionSelector(
+            selected = viewModel.compression,
+            onSelect = { viewModel.compression = it },
         )
         Button(
             onClick = onSend,
@@ -553,6 +558,31 @@ private fun SasDialog(sas: SasRequest, onAnswer: (Boolean) -> Unit) {
             TextButton(onClick = { onAnswer(false) }) { Text("Refuse") }
         },
     )
+}
+
+@Composable
+private fun CompressionSelector(selected: String, onSelect: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Compression", fontWeight = FontWeight.Medium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TabButton("Off", selected = selected == "off", modifier = Modifier.weight(1f)) { onSelect("off") }
+            TabButton("Fast", selected = selected == "fast", modifier = Modifier.weight(1f)) { onSelect("fast") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TabButton("Balanced", selected = selected == "balanced", modifier = Modifier.weight(1f)) { onSelect("balanced") }
+            TabButton("Best", selected = selected == "best", modifier = Modifier.weight(1f)) { onSelect("best") }
+        }
+        Text(
+            when (selected) {
+                "off" -> "No compression — fastest, but the full size goes over the wire."
+                "balanced" -> "Fast DEFLATE (level 1) — good saving on text/logs, low CPU cost."
+                "best" -> "Best compression (level 9) — smallest size, slowest, more battery."
+                else -> "Huffman only (croc default) — almost free CPU-wise, modest saving."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable

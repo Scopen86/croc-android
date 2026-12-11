@@ -16,6 +16,7 @@ On the same Wi-Fi, transfers go **directly between devices** with no internet tr
 - **Send files** — pick one or more files, share the generated code; the recipient accepts on their side
 - **Receive files** — paste a code, or tap a sender's `https://getcroc.com/?code=…` link and the app opens with the code prefilled
 - **LAN-direct + relay fallback** — sender-hosted local relay with peer discovery on the same network, public relay pool (probed & bound to the code, like the CLI) otherwise; optional “Force relay” toggle
+- **Selectable compression** — Off / Fast (HuffmanOnly, croc's historical default) / Balanced (flate level 1) / Best (level 9) on the send screen; the level is sender-chosen only, since flate streams decode identically on any peer (verified against a pre-feature desktop binary)
 - **Encrypted by default** — PAKE end-to-end encryption, resumable transfers, optional two-word SAS verification (`Confirm`) on both peers
 - **Background-safe** — foreground service with multicast/Wi-Fi/wake locks, progress + cancel notification; screen stays awake while the app is in front
 - **Interoperable** — verified against desktop croc in both directions (LAN-direct and relay-only), byte-for-byte identical files

@@ -1,6 +1,7 @@
 package crocmobile
 
 import (
+	"compress/flate"
 	"context"
 	"encoding/json"
 	"os"
@@ -80,6 +81,33 @@ func TestAssignPublicRelay(t *testing.T) {
 	}
 	if s.usesPublicRelay(croc.Options{OnlyLocal: true}) {
 		t.Fatal("local-only: usesPublicRelay = true, want false")
+	}
+}
+
+func TestCompressionConfigMapping(t *testing.T) {
+	cases := []struct {
+		compression string
+		noCompress  bool
+		level       int
+	}{
+		{"", false, flate.HuffmanOnly},
+		{"fast", false, flate.HuffmanOnly},
+		{"balanced", false, flate.BestSpeed},
+		{"best", false, flate.BestCompression},
+		{"off", true, flate.HuffmanOnly},
+		{"unknown", false, flate.HuffmanOnly},
+	}
+	for _, tc := range cases {
+		opts := (&session{cfg: Config{Compression: tc.compression}}).baseOptions(true)
+		if opts.NoCompress != tc.noCompress || opts.CompressLevel != tc.level {
+			t.Fatalf("compression=%q: NoCompress=%v level=%d, want %v/%d",
+				tc.compression, opts.NoCompress, opts.CompressLevel, tc.noCompress, tc.level)
+		}
+	}
+	// Legacy boolean still wins.
+	opts := (&session{cfg: Config{NoCompress: true}}).baseOptions(true)
+	if !opts.NoCompress {
+		t.Fatal("NoCompress config: want true")
 	}
 }
 

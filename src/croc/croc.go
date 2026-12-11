@@ -105,20 +105,27 @@ type Options struct {
 	RelayAddress6 string
 	PublicRelay   bool
 	// RelayCandidates is receiver-only compatibility lookup for unhinted codes.
-	RelayCandidates   []string `json:"-"`
-	RelayPorts        []string
-	RelayPassword     string
-	WebOrigin         string `json:"-"`
-	Stdout            bool
-	NoPrompt          bool
-	NoMultiplexing    bool
-	DisableLocal      bool
-	OnlyLocal         bool
-	IgnoreStdin       bool
-	Ask               bool
-	Confirm           bool
-	SendingText       bool
-	NoCompress        bool
+	RelayCandidates []string `json:"-"`
+	RelayPorts      []string
+	RelayPassword   string
+	WebOrigin       string `json:"-"`
+	Stdout          bool
+	NoPrompt        bool
+	NoMultiplexing  bool
+	DisableLocal    bool
+	OnlyLocal       bool
+	IgnoreStdin     bool
+	Ask             bool
+	Confirm         bool
+	SendingText     bool
+	NoCompress      bool
+	// CompressLevel is the flate level (compress.LevelHuffmanOnly through
+	// compress.LevelBestCompression) used for file data when compression is
+	// enabled. The zero value (and any out-of-range value) means
+	// HuffmanOnly, croc's historical default — the level is sender-chosen
+	// only, because flate streams decode identically at any level. Set
+	// NoCompress to disable compression entirely.
+	CompressLevel     int
 	IP                string
 	Overwrite         bool
 	Rename            bool
@@ -1483,7 +1490,7 @@ const compressionSampleSize = 256 << 10
 // shouldCompressFile keeps the small-file probe cheap. Large files use the
 // same sample budget spread across five windows, so a quiet intro or a header
 // does not select compression for an otherwise incompressible media file.
-func shouldCompressFile(path string, sample, compressedOutput []byte) (bool, []byte) {
+func shouldCompressFile(path string, sample []byte, level int, compressedOutput []byte) (bool, []byte) {
 	file, err := os.Open(path)
 	if err != nil {
 		return true, compressedOutput
@@ -1502,7 +1509,7 @@ func shouldCompressFile(path string, sample, compressedOutput []byte) (bool, []b
 			if n == 0 {
 				return true, compressedOutput
 			}
-			compressedOutput = compress.CompressTo(compressedOutput, sample[:n])
+			compressedOutput = compress.CompressToLevel(compressedOutput, sample[:n], level)
 			// Marginal byte savings do not justify decoding a large file on
 			// the receiver. Require five percent in most sampled windows.
 			if len(compressedOutput)*100 < n*95 {
@@ -1518,7 +1525,7 @@ func shouldCompressFile(path string, sample, compressedOutput []byte) (bool, []b
 	if n == 0 {
 		return false, compressedOutput
 	}
-	compressedOutput = compress.CompressTo(compressedOutput, sample[:n])
+	compressedOutput = compress.CompressToLevel(compressedOutput, sample[:n], level)
 	return len(compressedOutput)*100 < n*98, compressedOutput
 }
 
@@ -4032,7 +4039,7 @@ func (c *Client) sendData(i int, dataConn *comm.Comm, fread *os.File, queue *req
 			var dataToSend []byte
 			var err error
 			if queue.compressed {
-				compressedBuffer = compress.CompressTo(compressedBuffer, plain)
+				compressedBuffer = compress.CompressToLevel(compressedBuffer, plain, c.Options.CompressLevel)
 				dataToSend, err = crypt.EncryptAEADTo(encryptedBuffer, compressedBuffer, c.dataAEAD)
 			} else {
 				dataToSend, err = crypt.EncryptAEADTo(encryptedBuffer, plain, c.dataAEAD)

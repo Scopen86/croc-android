@@ -94,6 +94,7 @@ class TransferService : Service() {
         private const val EXTRA_CONFIRM = "confirm"
         private const val EXTRA_OVERWRITE = "overwrite"
         private const val EXTRA_DISABLE_LOCAL = "disable_local"
+        private const val EXTRA_COMPRESSION = "compression"
 
         private val _state = MutableStateFlow(TransferUiState())
 
@@ -105,11 +106,13 @@ class TransferService : Service() {
             files: Array<String>,
             ask: Boolean,
             disableLocal: Boolean,
+            compression: String,
         ): Intent = Intent(context, TransferService::class.java).apply {
             action = ACTION_SEND
             putExtra(EXTRA_FILES, files)
             putExtra(EXTRA_ASK, ask)
             putExtra(EXTRA_DISABLE_LOCAL, disableLocal)
+            putExtra(EXTRA_COMPRESSION, compression)
         }
 
         fun receiveIntent(
@@ -180,6 +183,7 @@ class TransferService : Service() {
                     .put("workDir", cacheDir.absolutePath)
                     .put("ask", intent.getBooleanExtra(EXTRA_ASK, false))
                     .put("disableLocal", intent.getBooleanExtra(EXTRA_DISABLE_LOCAL, false))
+                    .put("compression", intent.getStringExtra(EXTRA_COMPRESSION) ?: "fast")
                 beginTransfer(isSender = true, config = config)
             }
 

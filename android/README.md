@@ -39,6 +39,10 @@ end-to-end PAKE encryption as the CLI.
   CLI, the wrapper resolves the public relay pool (DNS TXT with fallback),
   probes it, and binds generated codes to the fastest relay, so CLI/web
   receivers probing pool candidates by code can find the phone off-LAN too.
+  Send-side compression level is selectable in the app
+  (off/fast/balanced/best → `Options.NoCompress`/`CompressLevel` in the Go
+  core); flate levels are sender-chosen only and decode identically on any
+  peer, so no protocol negotiation is needed.
 - **Sender links open the app:** `https://getcroc.com/?code=…` (and
   `croc://receive?code=…`) deep links prefill the receive tab and code.
 - **Android specifics**

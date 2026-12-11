@@ -465,7 +465,7 @@ func (c *Client) prepareBundle(request bundle.Request) (bundle.Offer, error) {
 	}
 	compressed := false
 	if !c.Options.NoCompress {
-		compressed, _ = shouldCompressFile(spool.Name(), make([]byte, compressionSampleSize), nil)
+		compressed, _ = shouldCompressFile(spool.Name(), make([]byte, compressionSampleSize), c.Options.CompressLevel, nil)
 	}
 	log.Debugf("bundle timing id=%d phase=prepare duration=%s bytes=%d members=%d", request.ID, time.Since(started), c.bundleState().size, len(request.Indices))
 	return bundle.Offer{ID: request.ID, Size: c.bundleState().size, Hash: payloadHash.Sum(nil), Compressed: compressed}, nil

@@ -177,6 +177,31 @@ func TestCompress(t *testing.T) {
 
 }
 
+func TestCompressToLevel(t *testing.T) {
+	data := bytes.Repeat(fable, 4)
+	sizes := map[int]int{}
+	for _, level := range []int{
+		flate.HuffmanOnly,
+		flate.DefaultCompression,
+		flate.BestSpeed,
+		6,
+		flate.BestCompression,
+		0,  // unset: NormalizeLevel maps to HuffmanOnly
+		99, // out of range: NormalizeLevel maps to HuffmanOnly
+	} {
+		compressed := CompressToLevel(nil, data, level)
+		decompressed, err := Decompress(compressed, int64(len(data)))
+		assert.NoError(t, err, "level %d", level)
+		assert.Equal(t, data, decompressed, "level %d", level)
+		sizes[level] = len(compressed)
+		t.Logf("level %2d: %d -> %d bytes", level, len(data), len(compressed))
+	}
+	// On compressible text, BestCompression must beat the HuffmanOnly default.
+	assert.Less(t, sizes[flate.BestCompression], sizes[flate.HuffmanOnly])
+	assert.Equal(t, sizes[flate.HuffmanOnly], sizes[0])
+	assert.Equal(t, sizes[flate.HuffmanOnly], sizes[99])
+}
+
 func TestDecompressWithinLimit(t *testing.T) {
 	src := []byte("bounded decompression")
 	compressed := Compress(src)
