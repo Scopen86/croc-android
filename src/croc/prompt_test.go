@@ -159,6 +159,24 @@ func TestPromptSenderAskForcesReceiverQuestion(t *testing.T) {
 	}
 }
 
+// When the sender declines its Ask prompt, Send must report an error rather
+// than success, and no file content may be written to the receiver.
+func TestPromptSenderAskDeclineFails(t *testing.T) {
+	log := questionLog{answer: func(q Question) bool { return q.Kind == QuestionAccept }}
+	_, sendErr, receiveErr := promptTransfer(t, map[string]string{"a.txt": "hello"}, nil,
+		Options{NoPrompt: true, Ask: true, Prompt: log.prompt},
+		Options{NoPrompt: true, Prompt: log.prompt})
+	if sendErr == nil || !strings.Contains(sendErr.Error(), "declined") {
+		t.Fatalf("send error %v, want a decline error", sendErr)
+	}
+	if receiveErr == nil {
+		t.Fatalf("receive error %v, want failure", receiveErr)
+	}
+	if len(log.of(QuestionSend)) != 1 {
+		t.Errorf("questions = %+v, want one send question", log.questions)
+	}
+}
+
 func TestPromptSASDoesNotUseFileConsent(t *testing.T) {
 	log := questionLog{answer: func(Question) bool { return true }}
 	_, sendErr, receiveErr := promptTransfer(t, map[string]string{"a.txt": "hello"}, nil,

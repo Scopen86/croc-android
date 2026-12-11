@@ -3280,10 +3280,16 @@ func (c *Client) processMessage(payload []byte, attempt *transferAttemptState) (
 				return
 			}
 			if errInput != nil || (choice != "" && choice != "y" && choice != "yes") {
-				err = message.Send(c.connection(0), c.Key, message.Message{
+				if sendErr := message.Send(c.connection(0), c.Key, message.Message{
 					Type:    message.TypeError,
 					Message: "refusing files",
-				})
+				}); sendErr != nil {
+					err = sendErr
+				} else {
+					// done with a nil error would make Send report success
+					// even though the user declined the transfer.
+					err = errors.New("send declined by user")
+				}
 				done = true
 				return
 			}
