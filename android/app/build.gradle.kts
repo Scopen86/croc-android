@@ -12,8 +12,8 @@ android {
         applicationId = "com.scopen86.crocandroid"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.3.1"
 
         // The Go core is bound with gomobile for these ABIs (see
         // android/build-aar.ps1). arm64 covers physical phones,
