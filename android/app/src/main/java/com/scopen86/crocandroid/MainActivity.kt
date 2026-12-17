@@ -455,7 +455,7 @@ private fun SendScreen(
                         text = if (viewModel.compression == "off") {
                             "On the wire: ${formatBytes(est.estimatedBytes)} (no compression)"
                         } else {
-                            "Estimated on the wire: ~${formatBytes(est.estimatedBytes)} of ${formatBytes(est.originalBytes)} (${(est.savedFraction * 100).toInt()}% saved)"
+                            "Rough estimate on the wire: ~${formatBytes(est.estimatedBytes)} of ${formatBytes(est.originalBytes)} (${(est.savedFraction * 100).toInt()}% saved)"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

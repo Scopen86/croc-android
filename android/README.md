@@ -57,9 +57,10 @@ end-to-end PAKE encryption as the CLI.
   when "All files access" (`MANAGE_EXTERNAL_STORAGE`) is granted, otherwise to
   the app-specific `Crocs` folder. The receive row opens the file with
   `ACTION_VIEW` and the folder button opens DocumentsUI at `Download/Croc`.
-- **Compression estimate:** `CompressionEstimator` samples the picked files,
-  compresses the samples at the selected zlib level and extrapolates the
-  on-the-wire size shown under the compression selector.
+- **Compression estimate:** `CompressionEstimator` samples 16 evenly spaced
+  regions of the picked files, compresses the samples at the selected zlib
+  level and extrapolates a rough on-the-wire size shown under the compression
+  selector.
 - **Force LAN:** sets the Go core's `OnlyLocal`. Because the core's receive-side
   discovery window is only ~200 ms, `LanPeerFinder` listens on croc's discovery
   multicast group first and passes the peer's local relay to the core as an

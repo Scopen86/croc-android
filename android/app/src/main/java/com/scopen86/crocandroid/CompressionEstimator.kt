@@ -29,11 +29,12 @@ object CompressionEstimator {
     /** Sample at most this much per file. */
     const val SAMPLE_BYTES = 1 shl 20
 
-    /** Evenly spaced sample regions per file (start, middle, end). */
-    const val SAMPLE_REGIONS = 3
+    /** Evenly spaced sample regions per file; more regions smooth out
+     *  region-dependent content (e.g. partly padded disk images). */
+    const val SAMPLE_REGIONS = 16
 
     /** Minimum bytes read per region before shrinking the region count. */
-    const val MIN_REGION_BYTES = 64 shl 10
+    const val MIN_REGION_BYTES = 16 shl 10
 
     /** Stop sampling after this many total bytes; reuse the average ratio. */
     const val TOTAL_SAMPLE_BUDGET = 8 shl 20
@@ -87,7 +88,7 @@ object CompressionEstimator {
 
     /**
      * Reads up to [sampleBytes] spread evenly across [regions] positions
-     * (start, middle, end) so a mostly-zero boot area or an already-compressed
+     * across the file, so a mostly-zero boot area or an already-compressed
      * tail cannot skew the whole-file ratio.
      */
     private fun readSample(file: File, sampleBytes: Int, regions: Int): ByteArray {

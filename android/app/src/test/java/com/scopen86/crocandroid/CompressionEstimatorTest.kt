@@ -120,6 +120,24 @@ class CompressionEstimatorTest {
     }
 
     @Test
+    fun samplesEvenlyAcrossLargeFiles() {
+        // 16 MiB with a highly compressible 1 MiB head and incompressible
+        // remainder. A few coarse regions would overestimate the savings;
+        // 16 spread regions keep the estimate close to the real ratio.
+        val file = File.createTempFile("large", ".bin")
+        file.deleteOnExit()
+        val noise = ByteArray(15 shl 20).also { Random(5).nextBytes(it) }
+        file.outputStream().use { out ->
+            out.write(ByteArray(1 shl 20)) // zeros
+            out.write(noise)
+        }
+        val estimate = CompressionEstimator.estimate(listOf(file), "best")
+        assertNotNull(estimate)
+        val saved = estimate!!.savedFraction
+        assertTrue("unexpected saved fraction $saved", saved < 0.2)
+    }
+
+    @Test
     fun compressedSizeMatchesDeflater() {
         val data = ByteArray(10_000) { (it % 17).toByte() }
         val size = CompressionEstimator.compressedSize(data, Deflater.BEST_COMPRESSION)
