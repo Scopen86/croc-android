@@ -42,6 +42,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -61,12 +62,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.scopen86.crocandroid.ProgressSample
 import com.scopen86.crocandroid.PromptRequest
 import com.scopen86.crocandroid.R
 import com.scopen86.crocandroid.SasRequest
 import com.scopen86.crocandroid.SelectedFile
+import com.scopen86.crocandroid.TransferMetrics
+import com.scopen86.crocandroid.TransferRate
 import com.scopen86.crocandroid.TransferStatus
 import com.scopen86.crocandroid.TransferUiState
+import com.scopen86.crocandroid.formatEta
+import com.scopen86.crocandroid.formatSpeed
 import com.scopen86.crocandroid.ui.theme.TabularMonospaceStyle
 import kotlinx.coroutines.delay
 import java.io.File
@@ -102,6 +108,29 @@ fun TransferHeroCard(
         if (copiedRecently) {
             delay(2000L)
             copiedRecently = false
+        }
+    }
+
+    // Speed/ETA are derived from the byte counts the Go core emits every
+    // ~300 ms while data is flowing, using a short sliding window so the
+    // estimate stays stable on noisy Wi-Fi.
+    val samples = remember { mutableStateListOf<ProgressSample>() }
+    var rate by remember { mutableStateOf(TransferRate()) }
+    LaunchedEffect(transfer.status, transfer.phase, transfer.doneBytes) {
+        if (transfer.status != TransferStatus.RUNNING || transfer.phase != "transferring") {
+            samples.clear()
+            rate = TransferRate()
+        } else {
+            val now = System.currentTimeMillis()
+            samples.add(ProgressSample(timeMs = now, bytes = transfer.doneBytes))
+            while (samples.size > 2 && now - samples.first().timeMs > 5_000L) {
+                samples.removeAt(0)
+            }
+            rate = TransferMetrics.estimate(
+                samples = samples,
+                totalBytes = transfer.totalBytes,
+                nowMs = now,
+            )
         }
     }
 
@@ -155,6 +184,16 @@ fun TransferHeroCard(
                 }
 
                 PhaseBadge(status = transfer.status, phase = transfer.phase)
+            }
+
+            if (!transfer.isSender && isRunning && transfer.code.isNotEmpty()) {
+                Text(
+                    text = "Code: ${transfer.code}",
+                    style = MaterialTheme.typography.bodySmall.merge(TabularMonospaceStyle),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
 
             if (transfer.isSender && transfer.code.isNotEmpty()) {
@@ -300,6 +339,31 @@ fun TransferHeroCard(
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
+                    if (transfer.phase == "transferring") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = if (rate.bytesPerSecond > 0.0) {
+                                    formatSpeed(rate.bytesPerSecond)
+                                } else {
+                                    "Measuring speed…"
+                                },
+                                style = MaterialTheme.typography.bodySmall.merge(TabularMonospaceStyle),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            val eta = formatEta(rate.etaSeconds)
+                            if (eta.isNotEmpty()) {
+                                Text(
+                                    text = eta,
+                                    style = MaterialTheme.typography.bodySmall.merge(TabularMonospaceStyle),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
                 } else {
                     LinearProgressIndicator(
                         modifier = Modifier
@@ -341,10 +405,18 @@ fun TransferHeroCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
+                    val resultText = when {
+                        isError -> transfer.message.ifEmpty { "Transfer failed" }
+                        else -> buildString {
+                            append(transfer.message.ifEmpty { "Transfer complete" })
+                            if (transfer.totalBytes > 0) {
+                                append(" · ")
+                                append(formatBytes(transfer.totalBytes))
+                            }
+                        }
+                    }
                     Text(
-                        text = transfer.message.ifEmpty {
-                            if (isError) "Transfer failed" else "Transfer complete"
-                        },
+                        text = resultText,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = if (isError) {
@@ -410,7 +482,6 @@ fun CompressionSelector(
     val options = listOf(
         "off" to "Off",
         "fast" to "Fast",
-        "balanced" to "Balanced",
         "best" to "Best",
     )
 
@@ -431,7 +502,6 @@ fun CompressionSelector(
             Text(
                 text = when (selected) {
                     "off" -> "Raw"
-                    "balanced" -> "DEFLATE L1"
                     "best" -> "DEFLATE L9"
                     else -> "Huffman (default)"
                 },
@@ -466,7 +536,6 @@ fun CompressionSelector(
         Text(
             text = when (selected) {
                 "off" -> "No compression — fastest CPU, sends full byte size."
-                "balanced" -> "Fast DEFLATE (level 1) — solid savings on text/logs."
                 "best" -> "Best compression (level 9) — smallest transfer, highest CPU."
                 else -> "Huffman only (croc default) — negligible CPU cost."
             },
@@ -582,7 +651,9 @@ fun SelectedFileRow(
 @Composable
 fun ReceivedFileRow(
     file: File,
-    onShare: () -> Unit,
+    onOpen: () -> Unit,
+    onShowInFolder: () -> Unit,
+    onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val dateLabel = remember(file.lastModified()) {
@@ -592,7 +663,7 @@ fun ReceivedFileRow(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClickLabel = "Share ${file.name}", onClick = onShare),
+            .clickable(onClickLabel = "Open ${file.name}", onClick = onOpen),
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
@@ -631,18 +702,59 @@ fun ReceivedFileRow(
                 )
             }
             IconButton(
-                onClick = onShare,
+                onClick = onShowInFolder,
                 modifier = Modifier.size(48.dp),
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_share),
-                    contentDescription = "Share ${file.name}",
+                    painter = painterResource(R.drawable.ic_folder),
+                    contentDescription = "Show ${file.name} in folder",
                     tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_delete),
+                    contentDescription = "Delete ${file.name}",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
             }
         }
     }
+}
+
+@Composable
+fun DeleteFileDialog(
+    fileName: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Delete received file?") },
+        text = {
+            Text(
+                "$fileName will be permanently deleted.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+            ) { Text("Delete") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
 }
 
 @Composable
@@ -792,7 +904,7 @@ fun SasDialog(sas: SasRequest, onAnswer: (Boolean) -> Unit) {
 }
 
 @Composable
-fun AboutDialog(outDirPath: String, onDismiss: () -> Unit) {
+fun AboutDialog(outDirPath: String, versionName: String, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("About Croc Mobile") },
@@ -814,7 +926,7 @@ fun AboutDialog(outDirPath: String, onDismiss: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    "Core: croc (Go) via gomobile (relay + LAN-direct build).",
+                    "Version $versionName · Core: croc (Go) via gomobile (relay + LAN-direct build).",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

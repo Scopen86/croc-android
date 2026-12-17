@@ -20,9 +20,13 @@ On the same Wi-Fi, transfers go **directly between devices** with no internet tr
 - **Send files** — pick one or more files, share the generated code; the recipient accepts on their side
 - **Receive files** — paste a code, or tap a sender's `https://getcroc.com/?code=…` link and the app opens with the code prefilled
 - **LAN-direct + relay fallback** — sender-hosted local relay with peer discovery on the same network, public relay pool (probed & bound to the code, like the CLI) otherwise; optional “Force relay” toggle
-- **Selectable compression** — Off / Fast (HuffmanOnly, croc's historical default) / Balanced (flate level 1) / Best (level 9) on the send screen; the level is sender-chosen only, since flate streams decode identically on any peer (verified against a pre-feature desktop binary)
+- **Selectable compression** - Off / Fast (HuffmanOnly, croc's historical default) / Best (level 9) on the send screen; the level is sender-chosen only, since flate streams decode identically on any peer (verified against a pre-feature desktop binary)
+- **Custom relay** — optional own croc relay (`host:port`, data ports, password) for both send and receive; options are validated and persisted across restarts
+- **Force LAN** — restrict transfers to direct local-network connections (no internet relay); receive mode listens for the peer's LAN advertisement and connects straight to its local relay
+- **Compression size estimate** — the send screen predicts the on-the-wire size for the selected compression level by sampling the picked files
+- **Live speed & ETA** — transfer card shows a sliding-window throughput estimate and time remaining alongside bytes and percentage
 - **Encrypted by default** — PAKE end-to-end encryption, resumable transfers, optional two-word SAS verification (`Confirm`) on both peers
-- **Material 3 UI** — bottom Send/Receive navigation, light & dark themes, code-display hero with copy & share-link actions, and live progress card
+- **Material 3 UI** — bottom Send/Receive navigation, light & dark themes, code-display hero with copy & share-link actions, live progress card, and a received-files list where tapping opens a file and the folder button reveals it in Downloads
 - **Background-safe** — foreground service with multicast/Wi-Fi/wake locks, progress + cancel notification; screen stays awake while the app is in front
 - **Interoperable** — verified against desktop croc in both directions (LAN-direct and relay-only), byte-for-byte identical files
 
@@ -48,9 +52,9 @@ On the same Wi-Fi, transfers go **directly between devices** with no internet tr
 **Computer → phone**
 
 1. On the computer: `croc send file.txt`, then either tap its `getcroc.com/?code=…` link on the phone or paste the code in the app's *Receive* tab and tap **Receive**.
-2. Accept the file prompt in the app. Received files are saved to `Android/data/com.scopen86.crocandroid/files/Crocs/` — tap a file in the app to share/save it anywhere.
+2. Accept the file prompt in the app. Received files are saved to `Download/Croc/` (grant "All files access" once when the app asks; without it they stay in the app folder) and the received list opens or reveals them.
 
-Options in the app: *Ask before sending*, *Force relay (disable LAN direct)*, *Overwrite/resume on receive*, and *SAS word verification*.
+Options in the app (saved between launches): *Ask before sending*, *Force relay (disable LAN direct, optionally point at a custom relay)*, *Force LAN (local only)*, *Compression*, *Overwrite/resume on receive*, and *SAS word verification*. Received files can be shared or deleted from the list.
 
 ## Build from source
 
@@ -74,6 +78,10 @@ MainActivity (Compose) ──observes──▶ TransferService ──gomobile─
 ```
 
 The Go core is upstream croc, bound via `gomobile` as the new [`mobile/`](mobile) package (JSON config in, JSON events out; terminal prompts bridged to dialogs). It is built with `-tags croc_no_tailcat`, i.e. **without** the optional Tailscale/Tailcat DERP data plane — LAN-direct and croc-relay paths are unaffected. The Go module path therefore stays `github.com/schollz/croc/v11`; nothing in `src/` was modified for the mobile build except the additions under `mobile/` and `android/`.
+
+The Kotlin side keeps pure helpers (`TransferMetrics`, `RelaySettings`) unit-tested with JUnit (`./android/gradlew.bat -p android testDebugUnitTest`). The custom-relay fields map onto the existing Go `Config.Relay`, `RelayPorts`, and `RelayPassword` options in `mobile/crocmobile.go`.
+
+The public relay pool is resolved on the Kotlin side (`PublicRelayDirectory`, `RelayDirectoryLoader`): Android's Go runtime cannot read the system resolver, so the Go core would otherwise fall back to the frozen four-relay pool while croc web and the CLI hash codes against the current `relays.getcroc.com` directory. The app queries that TXT record (system DNS over UDP, plus Cloudflare/Google DoH), derives the relay for a code (or generates a code bound to a reachable relay when sending), and passes it to the Go core as an explicit relay.
 
 ## Limitations
 

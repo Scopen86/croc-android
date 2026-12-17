@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <!-- Receive output dir: <external-files>/<package>/Crocs -->
+    <!-- Receive output dir: <external-files>/<package>/Crocs (no Downloads access) -->
     <external-files-path name="crocs" path="Crocs/" />
+    <!-- Receive output dir with All files access: Download/Croc -->
+    <external-path name="downloads" path="Download/Croc/" />
     <cache-path name="send_inbox" path="send-inbox/" />
 </paths>

@@ -40,11 +40,36 @@ end-to-end PAKE encryption as the CLI.
   probes it, and binds generated codes to the fastest relay, so CLI/web
   receivers probing pool candidates by code can find the phone off-LAN too.
   Send-side compression level is selectable in the app
-  (off/fast/balanced/best → `Options.NoCompress`/`CompressLevel` in the Go
+  (off/fast/best → `Options.NoCompress`/`CompressLevel` in the Go
   core); flate levels are sender-chosen only and decode identically on any
   peer, so no protocol negotiation is needed.
 - **Sender links open the app:** `https://getcroc.com/?code=…` (and
   `croc://receive?code=…`) deep links prefill the receive tab and code.
+- **Custom relay:** an optional relay address (`host:port`), data-port list and
+  relay password are validated in Kotlin (`RelaySettings`) and passed through
+  `Config.Relay` / `RelayPorts` / `RelayPassword`. All toggles and relay
+  settings persist in `SharedPreferences`.
+- **Live speed & ETA:** `TransferMetrics` estimates throughput from Go progress
+  events (sliding 5-second window); `formatSpeed` / `formatEta` render it in the
+  transfer card. Received files can be opened, revealed in their folder, or
+  deleted from the list.
+- **Downloads output:** received files go to the public `Download/Croc` folder
+  when "All files access" (`MANAGE_EXTERNAL_STORAGE`) is granted, otherwise to
+  the app-specific `Crocs` folder. The receive row opens the file with
+  `ACTION_VIEW` and the folder button opens DocumentsUI at `Download/Croc`.
+- **Compression estimate:** `CompressionEstimator` samples the picked files,
+  compresses the samples at the selected zlib level and extrapolates the
+  on-the-wire size shown under the compression selector.
+- **Force LAN:** sets the Go core's `OnlyLocal`. Because the core's receive-side
+  discovery window is only ~200 ms, `LanPeerFinder` listens on croc's discovery
+  multicast group first and passes the peer's local relay to the core as an
+  explicit address.
+- **Public relay directory:** Android's Go runtime cannot read the system DNS
+  resolver, so the core would fall back to the legacy four-relay pool while
+  croc web/CLI use `relays.getcroc.com`. `RelayDirectoryLoader` resolves the
+  TXT directory (UDP to the system resolvers plus Cloudflare/Google DoH,
+  cached for 60 s) and `PublicRelayDirectory` mirrors the Go hashing, so the
+  transfer is pinned to the same relay the peer derives from the code.
 - **Android specifics**
   - Picked files are `content://` URIs; the Go core needs real paths, so
     they are copied into the app cache first (deleted on removal/re-pick).
@@ -71,6 +96,9 @@ platform 35/build-tools 35 and an NDK (r28 used here), `gomobile`
 # 2. Build the APK (the Gradle wrapper is committed)
 ./android/gradlew.bat -p android assembleDebug
 # APK: android/app/build/outputs/apk/debug/app-debug.apk
+
+# 3. Unit tests + lint (JVM, no device needed)
+./android/gradlew.bat -p android testDebugUnitTest lintDebug
 ```
 
 `local.properties` (sdk.dir) is machine-local and not committed; point it at

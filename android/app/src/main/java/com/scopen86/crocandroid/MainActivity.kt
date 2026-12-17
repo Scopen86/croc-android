@@ -1,14 +1,19 @@
 package com.scopen86.crocandroid
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.DocumentsContract
+import android.provider.Settings
 import android.view.WindowManager
 import android.webkit.MimeTypeMap
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -74,6 +79,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.scopen86.crocandroid.ui.components.AboutDialog
 import com.scopen86.crocandroid.ui.components.CompressionSelector
+import com.scopen86.crocandroid.ui.components.DeleteFileDialog
 import com.scopen86.crocandroid.ui.components.EmptyStateCard
 import com.scopen86.crocandroid.ui.components.OptionSwitchRow
 import com.scopen86.crocandroid.ui.components.PromptDialog
@@ -109,6 +115,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        viewModel.refreshDownloadsAccess()
         viewModel.refreshReceived()
     }
 
@@ -139,7 +146,7 @@ private fun CrocApp(viewModel: MainViewModel) {
     val transfer by TransferService.state.collectAsState()
     val selectedFiles by viewModel.selectedFiles.collectAsState()
     val receivedFiles by viewModel.receivedFiles.collectAsState()
-    val copyError by viewModel.copyError.collectAsState()
+    val userMessage by viewModel.userMessage.collectAsState()
 
     var showAbout by remember { mutableStateOf(false) }
     var dismissedFinishedAt by rememberSaveable { mutableLongStateOf(0L) }
@@ -154,11 +161,25 @@ private fun CrocApp(viewModel: MainViewModel) {
         }
     }
 
-    LaunchedEffect(copyError) {
-        copyError?.let { error ->
-            snackbarHostState.showSnackbar(error)
+    LaunchedEffect(userMessage) {
+        userMessage?.let { message ->
+            snackbarHostState.showSnackbar(message)
         }
     }
+
+    fun customRelay(): String? =
+        viewModel.relayAddress.trim().takeIf { viewModel.useCustomRelay && viewModel.disableLocal }
+
+    fun customRelayPorts(): Array<String> =
+        if (viewModel.useCustomRelay && viewModel.disableLocal) {
+            RelaySettings.parsePorts(viewModel.relayPorts).orEmpty().toTypedArray()
+        } else {
+            emptyArray()
+        }
+
+    fun customRelayPassword(): String? =
+        viewModel.relayPassword.trim()
+            .takeIf { viewModel.useCustomRelay && viewModel.disableLocal && it.isNotBlank() }
 
     val pickLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
@@ -197,8 +218,16 @@ private fun CrocApp(viewModel: MainViewModel) {
         )
     }
     if (showAbout) {
+        val versionName = remember {
+            try {
+                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?"
+            } catch (e: Exception) {
+                "?"
+            }
+        }
         AboutDialog(
             outDirPath = remember { viewModel.outDir().absolutePath },
+            versionName = versionName,
             onDismiss = { showAbout = false },
         )
     }
@@ -319,6 +348,10 @@ private fun CrocApp(viewModel: MainViewModel) {
                                 ask = viewModel.askBeforeSend,
                                 disableLocal = viewModel.disableLocal,
                                 compression = viewModel.compression,
+                                relay = customRelay(),
+                                relayPorts = customRelayPorts(),
+                                relayPassword = customRelayPassword(),
+                                onlyLocal = viewModel.onlyLocal,
                             )
                         )
                     },
@@ -337,10 +370,16 @@ private fun CrocApp(viewModel: MainViewModel) {
                                 overwrite = viewModel.overwriteOnReceive,
                                 disableLocal = viewModel.disableLocal,
                                 confirm = viewModel.confirmSas,
+                                relay = customRelay(),
+                                relayPorts = customRelayPorts(),
+                                relayPassword = customRelayPassword(),
+                                onlyLocal = viewModel.onlyLocal,
                             )
                         )
                     },
-                    onShareFile = { file -> shareFile(context, file) },
+                    onOpenFile = { file -> openFile(context, file) },
+                    onShowFolder = { file -> showInFolder(context, file) },
+                    onDeleteFile = { file -> viewModel.deleteReceived(file) },
                 )
             }
         }
@@ -410,6 +449,18 @@ private fun SendScreen(
                     selected = viewModel.compression,
                     onSelect = { viewModel.compression = it },
                 )
+                val estimate by viewModel.compressionEstimate.collectAsState()
+                estimate?.let { est ->
+                    Text(
+                        text = if (viewModel.compression == "off") {
+                            "On the wire: ${formatBytes(est.estimatedBytes)} (no compression)"
+                        } else {
+                            "Estimated on the wire: ~${formatBytes(est.estimatedBytes)} of ${formatBytes(est.originalBytes)} (${(est.savedFraction * 100).toInt()}% saved)"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 HorizontalDivider(
                     modifier = Modifier.padding(vertical = 4.dp),
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
@@ -426,12 +477,25 @@ private fun SendScreen(
                     checked = viewModel.disableLocal,
                     onCheckedChange = { viewModel.disableLocal = it },
                 )
+                OptionSwitchRow(
+                    title = "Force LAN",
+                    subtitle = "Only use direct local-network connections (no internet relay)",
+                    checked = viewModel.onlyLocal,
+                    onCheckedChange = { viewModel.onlyLocal = it },
+                )
+                if (viewModel.disableLocal) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                    )
+                    CustomRelaySettings(viewModel)
+                }
             }
         }
 
         Button(
             onClick = onSend,
-            enabled = selectedFiles.isNotEmpty(),
+            enabled = selectedFiles.isNotEmpty() && viewModel.relayConfigValid,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 52.dp),
@@ -455,13 +519,80 @@ private fun SendScreen(
 }
 
 @Composable
+private fun CustomRelaySettings(viewModel: MainViewModel) {
+    OptionSwitchRow(
+        title = "Custom relay",
+        subtitle = "Use your own croc relay instead of the public pool",
+        checked = viewModel.useCustomRelay,
+        onCheckedChange = { viewModel.useCustomRelay = it },
+    )
+    if (!viewModel.useCustomRelay) return
+
+    val addressError = viewModel.relayAddressError
+    OutlinedTextField(
+        value = viewModel.relayAddress,
+        onValueChange = { viewModel.relayAddress = it },
+        label = { Text("Relay address") },
+        placeholder = { Text("relay.example.com:9009") },
+        singleLine = true,
+        isError = addressError != null,
+        supportingText = {
+            Text(addressError ?: "host:port of your croc relay")
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
+
+    val portsError = viewModel.relayPortsError
+    OutlinedTextField(
+        value = viewModel.relayPorts,
+        onValueChange = { viewModel.relayPorts = it },
+        label = { Text("Relay ports (optional)") },
+        placeholder = { Text("9009,9010,9011,9012,9013") },
+        singleLine = true,
+        isError = portsError != null,
+        supportingText = {
+            Text(
+                portsError
+                    ?: "Data ports advertised by the relay; blank uses ${RelaySettings.DEFAULT_PORTS_HINT}"
+            )
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
+
+    OutlinedTextField(
+        value = viewModel.relayPassword,
+        onValueChange = { viewModel.relayPassword = it },
+        label = { Text("Relay password (optional)") },
+        placeholder = { Text("default") },
+        singleLine = true,
+        supportingText = { Text("Blank uses croc's default relay password") },
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
 private fun ReceiveScreen(
     viewModel: MainViewModel,
     receivedFiles: List<File>,
     running: Boolean,
     onReceive: () -> Unit,
-    onShareFile: (File) -> Unit,
+    onOpenFile: (File) -> Unit,
+    onShowFolder: (File) -> Unit,
+    onDeleteFile: (File) -> Unit,
 ) {
+    val context = LocalContext.current
+    var pendingDelete by remember { mutableStateOf<File?>(null) }
+    pendingDelete?.let { file ->
+        DeleteFileDialog(
+            fileName = file.name,
+            onConfirm = {
+                onDeleteFile(file)
+                pendingDelete = null
+            },
+            onDismiss = { pendingDelete = null },
+        )
+    }
+
     if (!running) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -491,14 +622,18 @@ private fun ReceiveScreen(
                     },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(
-                        onDone = { if (viewModel.receiveCode.isNotBlank()) onReceive() },
+                        onDone = {
+                            if (viewModel.receiveCode.isNotBlank() && viewModel.relayConfigValid) {
+                                onReceive()
+                            }
+                        },
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
 
                 Button(
                     onClick = onReceive,
-                    enabled = viewModel.receiveCode.isNotBlank(),
+                    enabled = viewModel.receiveCode.isNotBlank() && viewModel.relayConfigValid,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 52.dp),
@@ -542,7 +677,39 @@ private fun ReceiveScreen(
                     checked = viewModel.disableLocal,
                     onCheckedChange = { viewModel.disableLocal = it },
                 )
+                OptionSwitchRow(
+                    title = "Force LAN",
+                    subtitle = "Only use direct local-network connections (no internet relay)",
+                    checked = viewModel.onlyLocal,
+                    onCheckedChange = { viewModel.onlyLocal = it },
+                )
+                if (viewModel.disableLocal) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                    )
+                    CustomRelaySettings(viewModel)
+                }
             }
+        }
+    }
+
+    if (!viewModel.downloadsGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        TextButton(
+            onClick = {
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:${context.packageName}"),
+                )
+                try {
+                    context.startActivity(intent)
+                } catch (e: Exception) {
+                    context.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Allow access to the Downloads folder")
         }
     }
 
@@ -576,7 +743,9 @@ private fun ReceiveScreen(
             receivedFiles.forEach { file ->
                 ReceivedFileRow(
                     file = file,
-                    onShare = { onShareFile(file) },
+                    onOpen = { onOpenFile(file) },
+                    onShowInFolder = { onShowFolder(file) },
+                    onDelete = { pendingDelete = file },
                 )
             }
         }
@@ -591,7 +760,7 @@ private fun shareCodeLink(context: Context, code: String) {
     context.startActivity(Intent.createChooser(intent, "Share transfer link…"))
 }
 
-private fun shareFile(context: Context, file: File) {
+private fun openFile(context: Context, file: File) {
     val uri: Uri = FileProvider.getUriForFile(
         context,
         "${context.packageName}.fileprovider",
@@ -599,10 +768,36 @@ private fun shareFile(context: Context, file: File) {
     )
     val mime = MimeTypeMap.getSingleton()
         .getMimeTypeFromExtension(file.extension.lowercase(Locale.ROOT)) ?: "*/*"
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = mime
-        putExtra(Intent.EXTRA_STREAM, uri)
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, mime)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
-    context.startActivity(Intent.createChooser(intent, "Share file…"))
+    try {
+        context.startActivity(intent)
+    } catch (e: ActivityNotFoundException) {
+        Toast.makeText(context, "No app can open ${file.name}", Toast.LENGTH_SHORT).show()
+    } catch (e: Exception) {
+        Toast.makeText(context, "Could not open ${file.name}", Toast.LENGTH_SHORT).show()
+    }
+}
+
+private fun showInFolder(context: Context, file: File) {
+    val folder = file.parentFile ?: return
+    val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+    val documentUri = DownloadsSupport.documentUriFor(folder, downloads)
+    if (documentUri != null) {
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(Uri.parse(documentUri), "vnd.android.document/directory")
+            putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse(documentUri))
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            context.startActivity(intent)
+            return
+        } catch (e: Exception) {
+            // Fall through to a plain file-manager view of the folder.
+        }
+    }
+    Toast.makeText(context, folder.absolutePath, Toast.LENGTH_LONG).show()
 }
