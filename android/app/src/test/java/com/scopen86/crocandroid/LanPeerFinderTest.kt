@@ -43,4 +43,14 @@ class LanPeerFinderTest {
             LanPeerFinder.parseAdvertisement("croc9009".toByteArray(), "fe80::1"),
         )
     }
+
+    @Test
+    fun formatsRelayHintForPeersWithoutDiscovery() {
+        assertEquals("croc --ip 192.168.50.122:9009 <code>", LanPeerFinder.relayHint("192.168.50.122"))
+        assertEquals("croc --ip 10.0.0.5:9010 <code>", LanPeerFinder.relayHint("10.0.0.5", 9010))
+        assertEquals("croc --ip [fe80::1]:9009 <code>", LanPeerFinder.relayHint("fe80::1"))
+        assertNull(LanPeerFinder.relayHint(null))
+        assertNull(LanPeerFinder.relayHint(""))
+        assertNull(LanPeerFinder.relayHint("10.0.0.5", 0))
+    }
 }

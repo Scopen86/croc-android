@@ -37,6 +37,16 @@ object LanPeerFinder {
         val host = if (senderHost.contains(':')) "[$senderHost]" else senderHost
         return "$host:$port"
     }
+
+    /**
+     * Command a peer that cannot see LAN broadcasts can use to join this
+     * device's local relay directly, or null when the address is unknown.
+     */
+    fun relayHint(host: String?, port: Int = DEFAULT_PORT): String? {
+        if (host.isNullOrBlank() || port !in 1..65535) return null
+        val address = if (host.contains(':')) "[$host]:$port" else "$host:$port"
+        return "croc --ip $address <code>"
+    }
 }
 
 /** Multicast listener for [LanPeerFinder]; closes its socket on timeout. */

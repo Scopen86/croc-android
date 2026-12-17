@@ -22,7 +22,7 @@ On the same Wi-Fi, transfers go **directly between devices** with no internet tr
 - **LAN-direct + relay fallback** — sender-hosted local relay with peer discovery on the same network, public relay pool (probed & bound to the code, like the CLI) otherwise; optional “Force relay” toggle
 - **Selectable compression** - Off / Fast (HuffmanOnly, croc's historical default) / Best (level 9) on the send screen; the level is sender-chosen only, since flate streams decode identically on any peer (verified against a pre-feature desktop binary)
 - **Custom relay** — optional own croc relay (`host:port`, data ports, password) for both send and receive; options are validated and persisted across restarts
-- **Force LAN** — restrict transfers to direct local-network connections (no internet relay); receive mode listens for the peer's LAN advertisement and connects straight to its local relay
+- **Force LAN** — restrict transfers to direct local-network connections (no internet relay); receive mode listens for the peer's LAN advertisement and connects straight to its local relay, and the send screen shows the `croc --ip <phone>:9009 <code>` command for peers that cannot see LAN broadcasts
 - **Compression size estimate** — the send screen roughly estimates the on-the-wire size for the selected compression level by sampling 16 evenly spaced regions of the picked files
 - **Live speed & ETA** — transfer card shows a sliding-window throughput estimate and time remaining alongside bytes and percentage
 - **Encrypted by default** — PAKE end-to-end encryption, resumable transfers, optional two-word SAS verification (`Confirm`) on both peers

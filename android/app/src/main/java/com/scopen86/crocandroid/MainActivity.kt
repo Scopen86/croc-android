@@ -92,6 +92,8 @@ import com.scopen86.crocandroid.ui.theme.CrocTheme
 import com.scopen86.crocandroid.ui.theme.TabularMonospaceStyle
 import kotlinx.coroutines.launch
 import java.io.File
+import java.net.Inet4Address
+import java.net.NetworkInterface
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
@@ -483,6 +485,16 @@ private fun SendScreen(
                     checked = viewModel.onlyLocal,
                     onCheckedChange = { viewModel.onlyLocal = it },
                 )
+                if (viewModel.onlyLocal) {
+                    val lanHint = remember { LanPeerFinder.relayHint(localIpv4()) }
+                    if (lanHint != null) {
+                        Text(
+                            text = "Other device on this network: $lanHint",
+                            style = MaterialTheme.typography.bodySmall.merge(TabularMonospaceStyle),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 if (viewModel.disableLocal) {
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 4.dp),
@@ -758,6 +770,18 @@ private fun shareCodeLink(context: Context, code: String) {
         putExtra(Intent.EXTRA_TEXT, "https://getcroc.com/?code=$code")
     }
     context.startActivity(Intent.createChooser(intent, "Share transfer link…"))
+}
+
+private fun localIpv4(): String? = try {
+    NetworkInterface.getNetworkInterfaces().toList()
+        .filter { it.isUp && !it.isLoopback }
+        .sortedBy { if (it.name.startsWith("wlan")) 0 else 1 }
+        .flatMap { it.inetAddresses.toList() }
+        .filterIsInstance<Inet4Address>()
+        .firstOrNull()
+        ?.hostAddress
+} catch (e: Exception) {
+    null
 }
 
 private fun openFile(context: Context, file: File) {
